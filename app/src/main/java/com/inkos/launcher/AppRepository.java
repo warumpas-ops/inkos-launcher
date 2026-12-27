@@ -1,11 +1,15 @@
 package com.inkos.launcher;
 
+import android.app.AppOpsManager;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Process;
 import android.provider.Settings;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,6 +29,85 @@ public class AppRepository {
             this.label = label;
             this.packageName = packageName;
         }
+    }
+
+    public static class RecentItem {
+        public final AppItem app;
+        public final long lastTimeUsed;
+
+        public RecentItem(AppItem app, long lastTimeUsed) {
+            this.app = app;
+            this.lastTimeUsed = lastTimeUsed;
+        }
+    }
+
+    public static boolean hasUsageStatsPermission(Context ctx) {
+        try {
+            AppOpsManager appOps = (AppOpsManager) ctx.getSystemService(Context.APP_OPS_SERVICE);
+            if (appOps == null) return false;
+            int mode = appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    ctx.getPackageName());
+            return mode == AppOpsManager.MODE_ALLOWED;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static void openUsageAccessSettings(Context ctx) {
+        try {
+            Intent i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static List<RecentItem> loadRecentApps(Context ctx, Map<String, AppItem> appMap, int maxCount) {
+        List<RecentItem> out = new ArrayList<>();
+        if (!hasUsageStatsPermission(ctx)) return out;
+        try {
+            UsageStatsManager usm = (UsageStatsManager) ctx.getSystemService(Context.USAGE_STATS_SERVICE);
+            if (usm == null) return out;
+            long end = System.currentTimeMillis();
+            long start = end - 24L * 60L * 60L * 1000L;
+            List<UsageStats> stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end);
+            if (stats == null || stats.isEmpty()) return out;
+
+            Map<String, Long> latest = new HashMap<>();
+            for (UsageStats u : stats) {
+                if (u == null || u.getPackageName() == null) continue;
+                String pkg = u.getPackageName();
+                if (!appMap.containsKey(pkg)) continue;
+                long t = u.getLastTimeUsed();
+                if (t <= 0) continue;
+                Long prev = latest.get(pkg);
+                if (prev == null || t > prev) {
+                    latest.put(pkg, t);
+                }
+            }
+
+            for (Map.Entry<String, Long> e : latest.entrySet()) {
+                AppItem item = appMap.get(e.getKey());
+                if (item != null) {
+                    out.add(new RecentItem(item, e.getValue()));
+                }
+            }
+
+            Collections.sort(out, new Comparator<RecentItem>() {
+                @Override
+                public int compare(RecentItem a, RecentItem b) {
+                    return Long.compare(b.lastTimeUsed, a.lastTimeUsed);
+                }
+            });
+
+            if (out.size() > maxCount) {
+                return new ArrayList<>(out.subList(0, maxCount));
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
     }
 
     public static List<AppItem> loadInstalledApps(Context ctx) {

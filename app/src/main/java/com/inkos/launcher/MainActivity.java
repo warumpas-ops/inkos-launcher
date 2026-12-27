@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
     private static final int SCREEN_APPS = 1;
     private static final int SCREEN_CFG = 2;
     private static final int SCREEN_NOTIFS = 3;
+    private static final int SCREEN_RECENT = 4;
     private static final int APPS_PER_PAGE = 8;
 
     private InkPrefs prefs;
@@ -76,11 +77,11 @@ public class MainActivity extends Activity {
 
     // Root & screen containers
     private FrameLayout rootFrame;
-    private LinearLayout scrHome, scrApps, scrCfg, scrNotifs, scrPause;
+    private LinearLayout scrHome, scrApps, scrCfg, scrNotifs, scrRecent, scrPause;
 
     // Home views
     private LinearLayout homeStatusBar, clockBlock, homeList, homeNav;
-    private TextView tvHomeNet, tvHomeNotifPill, tvHomeBat, tvClockTime, tvClockDate, tvPinnedTitle, tvPinnedHint;
+    private TextView tvHomeNet, tvHomeNotifPill, tvHomeInvPill, tvHomeBat, tvClockTime, tvClockDate, tvPinnedTitle, tvPinnedHint;
     private View homeDiv1, homeDiv2;
     private TextView[] homeNavBtns = new TextView[5];
 
@@ -96,12 +97,18 @@ public class MainActivity extends Activity {
     private View notifsDiv1, notifsDiv2;
     private TextView[] notifsNavBtns = new TextView[5];
 
+    // Recent views
+    private LinearLayout recentTopBar, recentList, recentNav;
+    private TextView tvRecentTitle, btnRecentClose, tvRecentSubL, tvRecentSubR;
+    private View recentDiv1, recentDiv2;
+    private TextView[] recentNavBtns = new TextView[5];
+
     // Settings views
     private LinearLayout cfgTopBar, cfgList, cfgNav, toolsRow;
     private TextView tvCfgTitle, btnCfgDone, btnSetDefault, tvToolsLabel;
     private TextView btnToolTorch, btnToolWifi, btnToolBt, btnToolRing;
-    private TextView tvCfgThemeVal, tvCfgStatusVal, tvCfgIconsVal, tvCfgClockVal, tvCfgSlotsVal, tvCfgHiddenVal;
-    private LinearLayout rowCfgTheme, rowCfgStatus, rowCfgIcons, rowCfgClock, rowCfgSlots, rowCfgHidden;
+    private TextView tvCfgThemeVal, tvCfgStatusVal, tvCfgNavVal, tvCfgIconsVal, tvCfgClockVal, tvCfgSlotsVal, tvCfgHiddenVal;
+    private LinearLayout rowCfgTheme, rowCfgStatus, rowCfgNav, rowCfgIcons, rowCfgClock, rowCfgSlots, rowCfgHidden;
     private View cfgDiv1, cfgDiv2;
     private TextView[] cfgNavBtns = new TextView[5];
 
@@ -233,14 +240,18 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     android.graphics.Insets sysBars = insets.getInsets(WindowInsets.Type.systemBars());
                     android.graphics.Insets cutout = insets.getInsets(WindowInsets.Type.displayCutout());
-                    bottomPad = Math.max(dp(14), sysBars.bottom + dp(8));
+                    bottomPad = prefs.isHideNavBar()
+                            ? dp(14)
+                            : Math.max(dp(14), sysBars.bottom + dp(8));
                     if (prefs.isHideStatusBar()) {
                         topPad = Math.max(dp(14), cutout.top + dp(6));
                     } else {
                         topPad = Math.max(dp(14), Math.max(sysBars.top, cutout.top) + dp(8));
                     }
                 } else {
-                    bottomPad = Math.max(dp(14), insets.getSystemWindowInsetBottom() + dp(8));
+                    bottomPad = prefs.isHideNavBar()
+                            ? dp(14)
+                            : Math.max(dp(14), insets.getSystemWindowInsetBottom() + dp(8));
                     if (!prefs.isHideStatusBar()) {
                         topPad = Math.max(dp(14), insets.getSystemWindowInsetTop() + dp(8));
                     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && insets.getDisplayCutout() != null) {
@@ -251,6 +262,7 @@ public class MainActivity extends Activity {
                 scrHome.setPadding(side, topPad, side, bottomPad);
                 scrApps.setPadding(side, topPad, side, bottomPad);
                 scrNotifs.setPadding(side, topPad, side, bottomPad);
+                scrRecent.setPadding(side, topPad, side, bottomPad);
                 scrCfg.setPadding(side, topPad, side, bottomPad);
                 scrPause.setPadding(side, topPad, side, bottomPad);
                 return insets;
@@ -260,23 +272,27 @@ public class MainActivity extends Activity {
         scrHome = createScreenContainer();
         scrApps = createScreenContainer();
         scrNotifs = createScreenContainer();
+        scrRecent = createScreenContainer();
         scrCfg = createScreenContainer();
         scrPause = createScreenContainer();
 
         buildHomeScreen();
         buildAppsScreen();
         buildNotifsScreen();
+        buildRecentScreen();
         buildCfgScreen();
         buildPauseScreen();
 
         rootFrame.addView(scrHome);
         rootFrame.addView(scrApps);
         rootFrame.addView(scrNotifs);
+        rootFrame.addView(scrRecent);
         rootFrame.addView(scrCfg);
         rootFrame.addView(scrPause);
 
         scrApps.setVisibility(View.GONE);
         scrNotifs.setVisibility(View.GONE);
+        scrRecent.setVisibility(View.GONE);
         scrCfg.setVisibility(View.GONE);
         scrPause.setVisibility(View.GONE);
     }
@@ -308,11 +324,26 @@ public class MainActivity extends Activity {
             }
         });
 
+        tvHomeInvPill = monoText("[INV]", 11, true);
+        tvHomeInvPill.setPadding(dp(6), dp(2), dp(6), dp(2));
+        LinearLayout.LayoutParams invLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        invLp.setMargins(dp(6), 0, 0, 0);
+        tvHomeInvPill.setLayoutParams(invLp);
+        tvHomeInvPill.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                prefs.setInverted(!prefs.isInverted());
+                applyThemeAndRender();
+            }
+        });
+
         tvHomeBat = monoText("", 11, true);
         tvHomeBat.setPadding(dp(8), 0, 0, 0);
 
         homeStatusBar.addView(tvHomeNet);
         homeStatusBar.addView(tvHomeNotifPill);
+        homeStatusBar.addView(tvHomeInvPill);
         homeStatusBar.addView(tvHomeBat);
         scrHome.addView(homeStatusBar);
 
@@ -531,6 +562,54 @@ public class MainActivity extends Activity {
         scrNotifs.addView(notifsNav);
     }
 
+    private void buildRecentScreen() {
+        recentTopBar = new LinearLayout(this);
+        recentTopBar.setOrientation(LinearLayout.HORIZONTAL);
+        recentTopBar.setGravity(Gravity.CENTER_VERTICAL);
+        recentTopBar.setPadding(0, 0, 0, dp(8));
+
+        tvRecentTitle = monoText("[ RECENT ]", 12, true);
+        tvRecentTitle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        btnRecentClose = monoText("[×]", 14, true);
+        btnRecentClose.setPadding(dp(8), dp(2), dp(2), dp(2));
+        btnRecentClose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                switchScreen(SCREEN_HOME);
+            }
+        });
+
+        recentTopBar.addView(tvRecentTitle);
+        recentTopBar.addView(btnRecentClose);
+        scrRecent.addView(recentTopBar);
+
+        recentDiv1 = dividerView(2);
+        scrRecent.addView(recentDiv1);
+
+        LinearLayout sub = new LinearLayout(this);
+        sub.setOrientation(LinearLayout.HORIZONTAL);
+        sub.setPadding(0, dp(12), 0, dp(8));
+        tvRecentSubL = monoText("TAP TO SWITCH", 10, true);
+        tvRecentSubL.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tvRecentSubR = monoText("HOLD = PIN / APP INFO", 10, true);
+        sub.addView(tvRecentSubL);
+        sub.addView(tvRecentSubR);
+        scrRecent.addView(sub);
+
+        recentList = new LinearLayout(this);
+        recentList.setOrientation(LinearLayout.VERTICAL);
+        recentList.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        scrRecent.addView(recentList);
+
+        recentDiv2 = dividerView(2);
+        scrRecent.addView(recentDiv2);
+
+        recentNav = buildBottomNav(recentNavBtns);
+        scrRecent.addView(recentNav);
+    }
+
     private void buildCfgScreen() {
         cfgTopBar = new LinearLayout(this);
         cfgTopBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -607,6 +686,14 @@ public class MainActivity extends Activity {
             }
         });
 
+        tvCfgNavVal = monoText("", 11, true);
+        rowCfgNav = buildCfgRow("Android Nav Bar", tvCfgNavVal, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                prefs.setHideNavBar(!prefs.isHideNavBar());
+                applyThemeAndRender();
+            }
+        });
+
         tvCfgIconsVal = monoText("", 11, true);
         rowCfgIcons = buildCfgRow("App Icons", tvCfgIconsVal, new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -643,6 +730,7 @@ public class MainActivity extends Activity {
 
         cfgList.addView(rowCfgTheme);
         cfgList.addView(rowCfgStatus);
+        cfgList.addView(rowCfgNav);
         cfgList.addView(rowCfgIcons);
         cfgList.addView(rowCfgClock);
         cfgList.addView(rowCfgSlots);
@@ -769,7 +857,7 @@ public class MainActivity extends Activity {
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setPadding(0, dp(10), 0, 0);
-        String[] labels = {"HOME", "APPS", "NOTIF", "INV", "CFG"};
+        String[] labels = {"HOME", "APPS", "REC", "NOTIF", "CFG"};
         for (int i = 0; i < 5; i++) {
             final int idx = i;
             TextView b = navButton(labels[i]);
@@ -781,11 +869,9 @@ public class MainActivity extends Activity {
                 public void onClick(View v) {
                     if (idx == 0) switchScreen(SCREEN_HOME);
                     else if (idx == 1) switchScreen(SCREEN_APPS);
-                    else if (idx == 2) switchScreen(SCREEN_NOTIFS);
-                    else if (idx == 3) {
-                        prefs.setInverted(!prefs.isInverted());
-                        applyThemeAndRender();
-                    } else if (idx == 4) switchScreen(SCREEN_CFG);
+                    else if (idx == 2) switchScreen(SCREEN_RECENT);
+                    else if (idx == 3) switchScreen(SCREEN_NOTIFS);
+                    else if (idx == 4) switchScreen(SCREEN_CFG);
                 }
             });
             btnsOut[i] = b;
@@ -808,6 +894,7 @@ public class MainActivity extends Activity {
         currentScreen = screen;
         scrHome.setVisibility(screen == SCREEN_HOME ? View.VISIBLE : View.GONE);
         scrApps.setVisibility(screen == SCREEN_APPS ? View.VISIBLE : View.GONE);
+        scrRecent.setVisibility(screen == SCREEN_RECENT ? View.VISIBLE : View.GONE);
         scrNotifs.setVisibility(screen == SCREEN_NOTIFS ? View.VISIBLE : View.GONE);
         scrCfg.setVisibility(screen == SCREEN_CFG ? View.VISIBLE : View.GONE);
 
@@ -821,6 +908,8 @@ public class MainActivity extends Activity {
         }
         if (screen == SCREEN_HOME) {
             renderHome();
+        } else if (screen == SCREEN_RECENT) {
+            renderRecent();
         } else if (screen == SCREEN_NOTIFS) {
             renderNotifs();
         } else if (screen == SCREEN_CFG) {
@@ -838,6 +927,7 @@ public class MainActivity extends Activity {
         rootFrame.setBackgroundColor(colBg);
         scrHome.setBackgroundColor(colBg);
         scrApps.setBackgroundColor(colBg);
+        scrRecent.setBackgroundColor(colBg);
         scrNotifs.setBackgroundColor(colBg);
         scrCfg.setBackgroundColor(colBg);
         scrPause.setBackgroundColor(colBg);
@@ -861,6 +951,7 @@ public class MainActivity extends Activity {
             w.setNavigationBarColor(colBg);
         }
         boolean hideStatus = prefs.isHideStatusBar();
+        boolean hideNav = prefs.isHideNavBar();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             w.setDecorFitsSystemWindows(false);
             WindowInsetsController ctrl = w.getInsetsController();
@@ -868,18 +959,17 @@ public class MainActivity extends Activity {
                 int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                         | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 ctrl.setSystemBarsAppearance(darkBg ? 0 : mask, mask);
-                if (hideStatus) {
-                    ctrl.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                    ctrl.hide(WindowInsets.Type.statusBars());
-                } else {
-                    ctrl.show(WindowInsets.Type.statusBars());
-                }
+                ctrl.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if (hideStatus) ctrl.hide(WindowInsets.Type.statusBars());
+                else ctrl.show(WindowInsets.Type.statusBars());
+                if (hideNav) ctrl.hide(WindowInsets.Type.navigationBars());
+                else ctrl.show(WindowInsets.Type.navigationBars());
             }
         } else {
             int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
-            if (hideStatus) {
-                flags |= View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-            }
+            if (hideStatus) flags |= View.SYSTEM_UI_FLAG_FULLSCREEN;
+            if (hideNav) flags |= View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            if (hideStatus || hideNav) flags |= View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 if (!darkBg) {
                     flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
@@ -899,6 +989,7 @@ public class MainActivity extends Activity {
         updateStatusAndClock();
         renderHome();
         renderDrawer();
+        renderRecent();
         renderNotifs();
         renderCfg();
         renderPauseTheme();
@@ -937,10 +1028,14 @@ public class MainActivity extends Activity {
             tvHomeNotifPill.setTextColor(colMuted);
         }
 
+        tvHomeInvPill.setBackgroundDrawable(boxDrawable(colBg, colFg, 1));
+        tvHomeInvPill.setTextColor(colFg);
+
         String navLabel = (granted && count > 0) ? ("NOTIF(" + count + ")") : "NOTIF";
-        if (homeNavBtns[2] != null) homeNavBtns[2].setText(navLabel);
-        if (notifsNavBtns[2] != null) notifsNavBtns[2].setText(navLabel);
-        if (cfgNavBtns[2] != null) cfgNavBtns[2].setText(navLabel);
+        if (homeNavBtns[3] != null) homeNavBtns[3].setText(navLabel);
+        if (recentNavBtns[3] != null) recentNavBtns[3].setText(navLabel);
+        if (notifsNavBtns[3] != null) notifsNavBtns[3].setText(navLabel);
+        if (cfgNavBtns[3] != null) cfgNavBtns[3].setText(navLabel);
     }
 
     private String getConnectivityLabel() {
@@ -1087,7 +1182,7 @@ public class MainActivity extends Activity {
             });
             box.addView(grant);
             notifsList.addView(box);
-            styleNavBar(notifsNavBtns, 2);
+            styleNavBar(notifsNavBtns, 3);
             return;
         }
 
@@ -1159,7 +1254,73 @@ public class MainActivity extends Activity {
                 notifsList.addView(card);
             }
         }
-        styleNavBar(notifsNavBtns, 2);
+        styleNavBar(notifsNavBtns, 3);
+    }
+
+    private void renderRecent() {
+        recentDiv1.setBackgroundColor(colFg);
+        recentDiv2.setBackgroundColor(colFg);
+        tvRecentTitle.setTextColor(colFg);
+        btnRecentClose.setTextColor(colFg);
+        tvRecentSubL.setTextColor(colMuted);
+        tvRecentSubR.setTextColor(colMuted);
+
+        recentList.removeAllViews();
+
+        if (!AppRepository.hasUsageStatsPermission(this)) {
+            tvRecentTitle.setText("[ RECENT · OFF ]");
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(14), dp(16), dp(14), dp(16));
+            box.setBackgroundDrawable(boxDrawable(colBg, colFg, 1.5f));
+
+            TextView msg = monoText("Grant Usage Access so InkOS can show your recently active apps in clean monochrome.", 12, false);
+            msg.setTextColor(colFg);
+            box.addView(msg);
+
+            TextView grant = monoText("[ GRANT USAGE ACCESS ]", 12, true);
+            grant.setGravity(Gravity.CENTER);
+            grant.setPadding(dp(10), dp(12), dp(10), dp(12));
+            grant.setBackgroundDrawable(boxDrawable(colFg, colFg, 2));
+            grant.setTextColor(colBg);
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            glp.setMargins(0, dp(14), 0, 0);
+            grant.setLayoutParams(glp);
+            grant.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    AppRepository.openUsageAccessSettings(MainActivity.this);
+                }
+            });
+            box.addView(grant);
+            recentList.addView(box);
+            styleNavBar(recentNavBtns, 2);
+            return;
+        }
+
+        List<AppRepository.RecentItem> recents = AppRepository.loadRecentApps(this, appMap, 8);
+        tvRecentTitle.setText("[ RECENT · " + recents.size() + " ]");
+
+        if (recents.isEmpty()) {
+            TextView empty = monoText("No recent app activity yet.\n\nOpen a few apps and come back here.", 12, false);
+            empty.setTextColor(colMuted);
+            empty.setPadding(dp(4), dp(16), dp(4), 0);
+            recentList.addView(empty);
+        } else {
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < recents.size(); i++) {
+                AppRepository.RecentItem r = recents.get(i);
+                String num = String.format(Locale.US, "%02d", i + 1);
+                long diffSec = Math.max(0, (now - r.lastTimeUsed) / 1000L);
+                String ago;
+                if (diffSec < 60) ago = "NOW";
+                else if (diffSec < 3600) ago = (diffSec / 60) + "m";
+                else ago = (diffSec / 3600) + "h";
+                recentList.addView(createAppRow(num, r.app, ago, i == 0, false));
+            }
+        }
+        styleNavBar(recentNavBtns, 2);
     }
 
     private void renderCfg() {
@@ -1186,6 +1347,7 @@ public class MainActivity extends Activity {
 
         styleCfgRow(rowCfgTheme, tvCfgThemeVal, prefs.isInverted() ? "OLED BLACK" : "PAPER WHITE", true);
         styleCfgRow(rowCfgStatus, tvCfgStatusVal, prefs.isHideStatusBar() ? "HIDDEN" : "VISIBLE", prefs.isHideStatusBar());
+        styleCfgRow(rowCfgNav, tvCfgNavVal, prefs.isHideNavBar() ? "HIDDEN" : "VISIBLE", prefs.isHideNavBar());
         styleCfgRow(rowCfgIcons, tvCfgIconsVal, prefs.isShowIcons() ? "1-BIT ICON" : "TEXT ONLY", prefs.isShowIcons());
         styleCfgRow(rowCfgClock, tvCfgClockVal, prefs.isShowClock() ? "SHOW" : "HIDE", prefs.isShowClock());
         styleCfgRow(rowCfgSlots, tvCfgSlotsVal, prefs.getPinnedSlots() + " APPS", false);

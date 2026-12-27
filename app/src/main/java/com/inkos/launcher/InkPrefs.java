@@ -21,6 +21,7 @@ public class InkPrefs {
     private static final String KEY_MINDFUL_SET = "mindful_set";
     private static final String KEY_SHOW_HIDDEN = "show_hidden";
     private static final String KEY_HIDE_STATUS_BAR = "hide_status_bar";
+    private static final String KEY_HIDE_NAV_BAR = "hide_nav_bar";
 
     private final SharedPreferences prefs;
 
@@ -74,6 +75,14 @@ public class InkPrefs {
 
     public void setHideStatusBar(boolean v) {
         prefs.edit().putBoolean(KEY_HIDE_STATUS_BAR, v).apply();
+    }
+
+    public boolean isHideNavBar() {
+        return prefs.getBoolean(KEY_HIDE_NAV_BAR, true);
+    }
+
+    public void setHideNavBar(boolean v) {
+        prefs.edit().putBoolean(KEY_HIDE_NAV_BAR, v).apply();
     }
 
     public boolean isPinnedSeeded() {
