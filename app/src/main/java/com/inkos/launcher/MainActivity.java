@@ -31,6 +31,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -224,7 +225,37 @@ public class MainActivity extends Activity {
     // =========================================================================
     private void buildUi() {
         rootFrame = new FrameLayout(this);
-        rootFrame.setFitsSystemWindows(true);
+        rootFrame.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int topPad = dp(14);
+                int bottomPad = dp(14);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    android.graphics.Insets sysBars = insets.getInsets(WindowInsets.Type.systemBars());
+                    android.graphics.Insets cutout = insets.getInsets(WindowInsets.Type.displayCutout());
+                    bottomPad = Math.max(dp(14), sysBars.bottom + dp(8));
+                    if (prefs.isHideStatusBar()) {
+                        topPad = Math.max(dp(14), cutout.top + dp(6));
+                    } else {
+                        topPad = Math.max(dp(14), Math.max(sysBars.top, cutout.top) + dp(8));
+                    }
+                } else {
+                    bottomPad = Math.max(dp(14), insets.getSystemWindowInsetBottom() + dp(8));
+                    if (!prefs.isHideStatusBar()) {
+                        topPad = Math.max(dp(14), insets.getSystemWindowInsetTop() + dp(8));
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && insets.getDisplayCutout() != null) {
+                        topPad = Math.max(dp(14), insets.getDisplayCutout().getSafeInsetTop() + dp(6));
+                    }
+                }
+                int side = dp(18);
+                scrHome.setPadding(side, topPad, side, bottomPad);
+                scrApps.setPadding(side, topPad, side, bottomPad);
+                scrNotifs.setPadding(side, topPad, side, bottomPad);
+                scrCfg.setPadding(side, topPad, side, bottomPad);
+                scrPause.setPadding(side, topPad, side, bottomPad);
+                return insets;
+            }
+        });
 
         scrHome = createScreenContainer();
         scrApps = createScreenContainer();
@@ -818,12 +849,20 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     private void applySystemBars(boolean darkBg) {
         Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            w.setStatusBarColor(colBg);
+            w.setStatusBarColor(Color.TRANSPARENT);
             w.setNavigationBarColor(colBg);
         }
         boolean hideStatus = prefs.isHideStatusBar();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            w.setDecorFitsSystemWindows(false);
             WindowInsetsController ctrl = w.getInsetsController();
             if (ctrl != null) {
                 int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
@@ -837,19 +876,12 @@ public class MainActivity extends Activity {
                 }
             }
         } else {
-            int flags = w.getDecorView().getSystemUiVisibility();
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
             if (hideStatus) {
                 flags |= View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-            } else {
-                flags &= ~(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                if (darkBg) {
-                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                    }
-                } else {
+                if (!darkBg) {
                     flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
@@ -857,6 +889,9 @@ public class MainActivity extends Activity {
                 }
             }
             w.getDecorView().setSystemUiVisibility(flags);
+        }
+        if (rootFrame != null) {
+            rootFrame.requestApplyInsets();
         }
     }
 
