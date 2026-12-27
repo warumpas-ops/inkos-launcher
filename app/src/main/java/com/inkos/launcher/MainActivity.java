@@ -25,8 +25,10 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.TypedValue;
+import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -106,9 +108,9 @@ public class MainActivity extends Activity {
     // Settings views
     private LinearLayout cfgTopBar, cfgList, cfgNav, toolsRow;
     private TextView tvCfgTitle, btnCfgDone, btnSetDefault, tvToolsLabel;
-    private TextView btnToolTorch, btnToolWifi, btnToolBt, btnToolRing;
-    private TextView tvCfgThemeVal, tvCfgStatusVal, tvCfgNavVal, tvCfgIconsVal, tvCfgClockVal, tvCfgSlotsVal, tvCfgHiddenVal;
-    private LinearLayout rowCfgTheme, rowCfgStatus, rowCfgNav, rowCfgIcons, rowCfgClock, rowCfgSlots, rowCfgHidden;
+    private TextView btnToolLock, btnToolTorch, btnToolWifi, btnToolBt, btnToolRing;
+    private TextView tvCfgThemeVal, tvCfgStatusVal, tvCfgNavVal, tvCfgIconsVal, tvCfgClockVal, tvCfgSlotsVal, tvCfgHiddenVal, tvCfgLockVal;
+    private LinearLayout rowCfgTheme, rowCfgStatus, rowCfgNav, rowCfgIcons, rowCfgClock, rowCfgSlots, rowCfgHidden, rowCfgLock;
     private View cfgDiv1, cfgDiv2;
     private TextView[] cfgNavBtns = new TextView[5];
 
@@ -379,6 +381,23 @@ public class MainActivity extends Activity {
         homeList.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         scrHome.addView(homeList);
+
+        final GestureDetector lockDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onDoubleTap(MotionEvent e) {
+                InkAccessibilityService.lockScreen(MainActivity.this);
+                return true;
+            }
+        });
+        View.OnTouchListener doubleTapLock = new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                lockDetector.onTouchEvent(event);
+                return true;
+            }
+        };
+        clockBlock.setOnTouchListener(doubleTapLock);
+        homeList.setOnTouchListener(doubleTapLock);
 
         homeNav = buildBottomNav(homeNavBtns);
         scrHome.addView(homeNav);
@@ -651,6 +670,9 @@ public class MainActivity extends Activity {
         tlp.setMargins(0, 0, 0, dp(12));
         toolsRow.setLayoutParams(tlp);
 
+        btnToolLock = toolBtn("LOCK", new View.OnClickListener() {
+            @Override public void onClick(View v) { InkAccessibilityService.lockScreen(MainActivity.this); }
+        });
         btnToolTorch = toolBtn("TORCH", new View.OnClickListener() {
             @Override public void onClick(View v) { toggleTorch(); }
         });
@@ -664,6 +686,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) { cycleRingerMode(); }
         });
 
+        toolsRow.addView(btnToolLock);
         toolsRow.addView(btnToolTorch);
         toolsRow.addView(btnToolWifi);
         toolsRow.addView(btnToolBt);
@@ -728,6 +751,13 @@ public class MainActivity extends Activity {
             }
         });
 
+        tvCfgLockVal = monoText("", 11, true);
+        rowCfgLock = buildCfgRow("Double-Tap Lock", tvCfgLockVal, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                InkAccessibilityService.openSettings(MainActivity.this);
+            }
+        });
+
         cfgList.addView(rowCfgTheme);
         cfgList.addView(rowCfgStatus);
         cfgList.addView(rowCfgNav);
@@ -735,6 +765,7 @@ public class MainActivity extends Activity {
         cfgList.addView(rowCfgClock);
         cfgList.addView(rowCfgSlots);
         cfgList.addView(rowCfgHidden);
+        cfgList.addView(rowCfgLock);
 
         btnSetDefault = monoText("[ SET AS DEFAULT LAUNCHER ]", 13, true);
         btnSetDefault.setGravity(Gravity.CENTER);
@@ -1331,6 +1362,9 @@ public class MainActivity extends Activity {
         tvToolsLabel.setTextColor(colMuted);
 
         // Style Quick Tools
+        btnToolLock.setBackgroundDrawable(boxDrawable(colBg, colFg, 1.5f));
+        btnToolLock.setTextColor(colFg);
+
         btnToolTorch.setText(torchOn ? "TORCH:ON" : "TORCH");
         btnToolTorch.setBackgroundDrawable(boxDrawable(torchOn ? colFg : colBg, colFg, 1.5f));
         btnToolTorch.setTextColor(torchOn ? colBg : colFg);
@@ -1352,6 +1386,8 @@ public class MainActivity extends Activity {
         styleCfgRow(rowCfgClock, tvCfgClockVal, prefs.isShowClock() ? "SHOW" : "HIDE", prefs.isShowClock());
         styleCfgRow(rowCfgSlots, tvCfgSlotsVal, prefs.getPinnedSlots() + " APPS", false);
         styleCfgRow(rowCfgHidden, tvCfgHiddenVal, prefs.isShowHidden() ? "VISIBLE" : "HIDDEN (" + prefs.getHiddenPackages().size() + ")", prefs.isShowHidden());
+        boolean lockReady = InkAccessibilityService.isEnabled(this);
+        styleCfgRow(rowCfgLock, tvCfgLockVal, lockReady ? "READY" : "ENABLE", lockReady);
 
         btnSetDefault.setBackgroundDrawable(boxDrawable(colFg, colFg, 2));
         btnSetDefault.setTextColor(colBg);
